@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ブラック・ショールズ・モデル — インタラクティブ可視化</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16/dist/katex.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.16/dist/katex.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.16/dist/contrib/auto-render.min.js"></script>
+    <style>
+        :root {
+            --call: #2563eb;
+            --put: #dc2626;
+            --bg: #f8fafc;
+            --card: #ffffff;
+            --border: #e2e8f0;
+            --text: #1e293b;
+            --muted: #64748b;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Segoe UI', 'Hiragino Kaku Gothic ProN', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.6;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        h1 {
+            font-size: 1.6rem;
+            margin-bottom: 8px;
+        }
+
+        h2 {
+            font-size: 1.2rem;
+            margin-bottom: 12px;
+            color: var(--text);
+        }
+
+        h3 {
+            font-size: 1rem;
+            margin-bottom: 8px;
+        }
+
+        .subtitle {
+            color: var(--muted);
+            margin-bottom: 24px;
+            font-size: 0.9rem;
+        }
+
+        /* カード */
+        .card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 20px;
+        }
+
+        /* パラメータパネル */
+        .params {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 16px;
+        }
+
+        .param-group label {
+            display: block;
+            font-size: 0.85rem;
+            font-weight: 600;
+            margin-bottom: 4px;
+        }
+
+        .param-group input[type="range"] {
+            width: 100%;
+        }
+
+        .param-value {
+            font-size: 0.9rem;
+            color: var(--muted);
+            text-align: right;
+        }
+
+        /* 結果表示 */
+        .results {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+            gap: 12px;
+            margin-top: 16px;
+        }
+
+        .result-box {
+            background: var(--bg);
+            border-radius: 6px;
+            padding: 12px;
+            text-align: center;
+        }
+
+        .result-box .label {
+            font-size: 0.75rem;
+            color: var(--muted);
+        }
+
+        .result-box .value {
+            font-size: 1.3rem;
+            font-weight: bold;
+        }
+
+        .result-box.call .value {
+            color: var(--call);
+        }
+
+        .result-box.put .value {
+            color: var(--put);
+        }
+
+        /* グラフエリア */
+        .chart-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+
+        @media (max-width: 768px) {
+            .chart-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .chart-container {
+            position: relative;
+            height: 320px;
+        }
+
+        /* 数式セクション */
+        .formula-section {
+            margin-top: 24px;
+        }
+
+        .formula-block {
+            background: var(--bg);
+            border-radius: 6px;
+            padding: 16px;
+            margin-bottom: 12px;
+            overflow-x: auto;
+        }
+
+        /* タブ */
+        .tabs {
+            display: flex;
+            gap: 4px;
+            margin-bottom: 12px;
+            flex-wrap: wrap;
+        }
+
+        .tab-btn {
+            padding: 6px 14px;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            background: var(--card);
+            cursor: pointer;
+            font-size: 0.85rem;
+        }
+
+        .tab-btn.active {
+            background: var(--text);
+            color: white;
+            border-color: var(--text);
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <h1>ブラック・ショールズ・モデル</h1>
+        <p class="subtitle">ヨーロピアンオプション価格計算のインタラクティブ可視化（無配当モデル）</p>
+
+        <!-- 数式説明 -->
+        <div class="card formula-section">
+            <h2>公式</h2>
+            <div class="formula-block">
+                <p><strong>コールオプション:</strong></p>
+                <p>$$C = S \cdot N(d_1) - K e^{-rT} \cdot N(d_2)$$</p>
+                <p><strong>プットオプション:</strong></p>
+                <p>$$P = K e^{-rT} \cdot N(-d_2) - S \cdot N(-d_1)$$</p>
+            </div>
+            <div class="formula-block">
+                <p>$$d_1 = \frac{\ln(S/K) + (r + \sigma^2/2)T}{\sigma\sqrt{T}}, \quad d_2 = d_1 - \sigma\sqrt{T}$$</p>
+            </div>
+            <div class="formula-block" style="font-size:0.85rem;">
+                <p>\(S\): 原資産価格, \(K\): 行使価格, \(T\): 残存期間（年）, \(r\): 無リスク金利, \(\sigma\): ボラティリティ, \(N(\cdot)\):
+                    標準正規累積分布関数</p>
+            </div>
+        </div>
+
+        <!-- パラメータ入力 -->
+        <div class="card">
+            <h2>パラメータ設定</h2>
+            <div class="params">
+                <div class="param-group">
+                    <label>原資産価格 \(S\)</label>
+                    <input type="range" id="sl-s" min="50" max="200" step="1" value="100">
+                    <div class="param-value" id="val-s">100</div>
+                </div>
+                <div class="param-group">
+                    <label>行使価格 \(K\)</label>
+                    <input type="range" id="sl-k" min="50" max="200" step="1" value="100">
+                    <div class="param-value" id="val-k">100</div>
+                </div>
+                <div class="param-group">
+                    <label>残存期間 \(T\) (年)</label>
+                    <input type="range" id="sl-t" min="0.05" max="3" step="0.05" value="1">
+                    <div class="param-value" id="val-t">1.00</div>
+                </div>
+                <div class="param-group">
+                    <label>無リスク金利 \(r\)</label>
+                    <input type="range" id="sl-r" min="0" max="0.15" step="0.005" value="0.05">
+                    <div class="param-value" id="val-r">5.0%</div>
+                </div>
+                <div class="param-group">
+                    <label>ボラティリティ \(\sigma\)</label>
+                    <input type="range" id="sl-sigma" min="0.05" max="1.0" step="0.01" value="0.20">
+                    <div class="param-value" id="val-sigma">20.0%</div>
+                </div>
+            </div>
+
+            <!-- 計算結果 -->
+            <div class="results">
+                <div class="result-box call">
+                    <div class="label">コール価格</div>
+                    <div class="value" id="res-call">—</div>
+                </div>
+                <div class="result-box put">
+                    <div class="label">プット価格</div>
+                    <div class="value" id="res-put">—</div>
+                </div>
+                <div class="result-box">
+                    <div class="label">Delta (C/P)</div>
+                    <div class="value" id="res-delta">—</div>
+                </div>
+                <div class="result-box">
+                    <div class="label">Gamma</div>
+                    <div class="value" id="res-gamma">—</div>
+                </div>
+                <div class="result-box">
+                    <div class="label">Theta (C)</div>
+                    <div class="value" id="res-theta">—</div>
+                </div>
+                <div class="result-box">
+                    <div class="label">Vega</div>
+                    <div class="value" id="res-vega">—</div>
+                </div>
+                <div class="result-box">
+                    <div class="label">Rho (C/P)</div>
+                    <div class="value" id="res-rho">—</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- グラフ -->
+        <div class="chart-grid">
+            <div class="card">
+                <h3>オプション価格 vs 原資産価格</h3>
+                <div class="chart-container"><canvas id="chart-price"></canvas></div>
+            </div>
+            <div class="card">
+                <h3>満期時ペイオフ（損益図）</h3>
+                <div class="chart-container"><canvas id="chart-payoff"></canvas></div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>グリークス vs 原資産価格</h3>
+            <div class="tabs" id="greek-tabs">
+                <button class="tab-btn active" data-greek="delta">Delta</button>
+                <button class="tab-btn" data-greek="gamma">Gamma</button>
+                <button class="tab-btn" data-greek="theta">Theta</button>
+                <button class="tab-btn" data-greek="vega">Vega</button>
+                <button class="tab-btn" data-greek="rho">Rho</button>
+            </div>
+            <div class="chart-container" style="height:360px;"><canvas id="chart-greeks"></canvas></div>
+        </div>
+    </div>
+
+    <script>
+        // =========================================================
+        // ブラック・ショールズ計算（JavaScript 実装）
+        // =========================================================
+
+        // 標準正規累積分布関数（Abramowitz & Stegun 近似, 誤差 < 7.5e-8）
+        function normCdf(x) {
+            if (x >= 6) return 1;
+            if (x <= -6) return 0;
+            const a1 = 0.254829592, a2 = -0.284496736, a3 = 1.421413741;
+            const a4 = -1.453152027, a5 = 1.061405429, p = 0.3275911;
+            const sign = x < 0 ? -1 : 1;
+            const t = 1.0 / (1.0 + p * Math.abs(x));
+            const y = 1.0 - (((((a5 * t + a4) * t) + a3) * t + a2) * t + a1) * t * Math.exp(-x * x / 2);
+            return 0.5 * (1.0 + sign * y);
+        }
+
+        function normPdf(x) {
+            return Math.exp(-0.5 * x * x) / Math.sqrt(2 * Math.PI);
+        }
+
+        function d1d2(S, K, T, r, sigma) {
+            const sqrtT = Math.sqrt(T);
+            const d1 = (Math.log(S / K) + (r + 0.5 * sigma * sigma) * T) / (sigma * sqrtT);
+            const d2 = d1 - sigma * sqrtT;
+            return [d1, d2];
+        }
+
+        function bsCall(S, K, T, r, sigma) {
+            if (T <= 0) return Math.max(S - K, 0);
+            const [d1, d2] = d1d2(S, K, T, r, sigma);
+            return S * normCdf(d1) - K * Math.exp(-r * T) * normCdf(d2);
+        }
+
+        function bsPut(S, K, T, r, sigma) {
+            if (T <= 0) return Math.max(K - S, 0);
+            const [d1, d2] = d1d2(S, K, T, r, sigma);
+            return K * Math.exp(-r * T) * normCdf(-d2) - S * normCdf(-d1);
+        }
+
+        // グリークス
+        function greekDelta(S, K, T, r, sigma, type) {
+            if (T <= 0) return type === 'call' ? (S > K ? 1 : 0) : (S < K ? -1 : 0);
+            const [d1] = d1d2(S, K, T, r, sigma);
+            return type === 'call' ? normCdf(d1) : normCdf(d1) - 1;
+        }
+        function greekGamma(S, K, T, r, sigma) {
+            if (T <= 0) return 0;
+            const [d1] = d1d2(S, K, T, r, sigma);
+            return normPdf(d1) / (S * sigma * Math.sqrt(T));
+        }
+        function greekTheta(S, K, T, r, sigma, type) {
+            if (T <= 0) return 0;
+            const [d1, d2] = d1d2(S, K, T, r, sigma);
+            const sqrtT = Math.sqrt(T);
+            const term1 = -S * normPdf(d1) * sigma / (2 * sqrtT);
+            if (type === 'call') return term1 - r * K * Math.exp(-r * T) * normCdf(d2);
+            return term1 + r * K * Math.exp(-r * T) * normCdf(-d2);
+        }
+        function greekVega(S, K, T, r, sigma) {
+            if (T <= 0) return 0;
+            const [d1] = d1d2(S, K, T, r, sigma);
+            return S * normPdf(d1) * Math.sqrt(T);
+        }
+        function greekRho(S, K, T, r, sigma, type) {
+            if (T <= 0) return 0;
+            const [, d2] = d1d2(S, K, T, r, sigma);
+            if (type === 'call') return K * T * Math.exp(-r * T) * normCdf(d2);
+            return -K * T * Math.exp(-r * T) * normCdf(-d2);
+        }
+
+        // =========================================================
+        // UI ロジック
+        // =========================================================
+
+        const sliders = {
+            s: document.getElementById('sl-s'),
+            k: document.getElementById('sl-k'),
+            t: document.getElementById('sl-t'),
+            r: document.getElementById('sl-r'),
+            sigma: document.getElementById('sl-sigma'),
+        };
+
+        function getParams() {
+            return {
+                S: +sliders.s.value,
+                K: +sliders.k.value,
+                T: +sliders.t.value,
+                r: +sliders.r.value,
+                sigma: +sliders.sigma.value,
+            };
+        }
+
+        function updateLabels(p) {
+            document.getElementById('val-s').textContent = p.S;
+            document.getElementById('val-k').textContent = p.K;
+            document.getElementById('val-t').textContent = p.T.toFixed(2);
+            document.getElementById('val-r').textContent = (p.r * 100).toFixed(1) + '%';
+            document.getElementById('val-sigma').textContent = (p.sigma * 100).toFixed(1) + '%';
+        }
+
+        function updateResults(p) {
+            const c = bsCall(p.S, p.K, p.T, p.r, p.sigma);
+            const pt = bsPut(p.S, p.K, p.T, p.r, p.sigma);
+            const dc = greekDelta(p.S, p.K, p.T, p.r, p.sigma, 'call');
+            const dp = greekDelta(p.S, p.K, p.T, p.r, p.sigma, 'put');
+            const g = greekGamma(p.S, p.K, p.T, p.r, p.sigma);
+            const th = greekTheta(p.S, p.K, p.T, p.r, p.sigma, 'call');
+            const v = greekVega(p.S, p.K, p.T, p.r, p.sigma);
+            const rc = greekRho(p.S, p.K, p.T, p.r, p.sigma, 'call');
+            const rp = greekRho(p.S, p.K, p.T, p.r, p.sigma, 'put');
+
+            document.getElementById('res-call').textContent = c.toFixed(4);
+            document.getElementById('res-put').textContent = pt.toFixed(4);
+            document.getElementById('res-delta').textContent = dc.toFixed(4) + ' / ' + dp.toFixed(4);
+            document.getElementById('res-gamma').textContent = g.toFixed(6);
+            document.getElementById('res-theta').textContent = (th / 365).toFixed(4) + '/日';
+            document.getElementById('res-vega').textContent = (v / 100).toFixed(4);
+            document.getElementById('res-rho').textContent = (rc / 100).toFixed(4) + ' / ' + (rp / 100).toFixed(4);
+        }
+
+        // =========================================================
+        // Chart.js グラフ
+        // =========================================================
+
+        const CALL_COLOR = '#2563eb';
+        const PUT_COLOR = '#dc2626';
+        const ZERO_COLOR = '#94a3b8';
+
+        function generateSpotRange(K) {
+            const lo = Math.max(10, K * 0.5);
+            const hi = K * 1.5;
+            const step = Math.max(1, Math.round((hi - lo) / 100));
+            const arr = [];
+            for (let s = lo; s <= hi; s += step) arr.push(s);
+            return arr;
+        }
+
+        // --- 価格グラフ ---
+        const ctxPrice = document.getElementById('chart-price').getContext('2d');
+        const chartPrice = new Chart(ctxPrice, {
+            type: 'line',
+            data: {
+                labels: [], datasets: [
+                    { label: 'コール', borderColor: CALL_COLOR, backgroundColor: CALL_COLOR + '20', data: [], pointRadius: 0, borderWidth: 2, fill: false },
+                    { label: 'プット', borderColor: PUT_COLOR, backgroundColor: PUT_COLOR + '20', data: [], pointRadius: 0, borderWidth: 2, fill: false },
+                    { label: 'イントリンシック(C)', borderColor: CALL_COLOR, data: [], pointRadius: 0, borderWidth: 1, borderDash: [5, 5], fill: false },
+                    { label: 'イントリンシック(P)', borderColor: PUT_COLOR, data: [], pointRadius: 0, borderWidth: 1, borderDash: [5, 5], fill: false },
+                ]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false, scales: {
+                    x: { title: { display: true, text: '原資産価格 S' } },
+                    y: { title: { display: true, text: 'オプション価格' }, beginAtZero: true },
+                }, plugins: { legend: { position: 'top' } }, animation: { duration: 0 }
+            },
+        });
+
+        function updatePriceChart(p) {
+            const spots = generateSpotRange(p.K);
+            chartPrice.data.labels = spots;
+            chartPrice.data.datasets[0].data = spots.map(s => bsCall(s, p.K, p.T, p.r, p.sigma));
+            chartPrice.data.datasets[1].data = spots.map(s => bsPut(s, p.K, p.T, p.r, p.sigma));
+            chartPrice.data.datasets[2].data = spots.map(s => Math.max(s - p.K, 0));
+            chartPrice.data.datasets[3].data = spots.map(s => Math.max(p.K - s, 0));
+            chartPrice.update();
+        }
+
+        // --- ペイオフ図 ---
+        const ctxPayoff = document.getElementById('chart-payoff').getContext('2d');
+        const chartPayoff = new Chart(ctxPayoff, {
+            type: 'line',
+            data: {
+                labels: [], datasets: [
+                    { label: 'コール買い', borderColor: CALL_COLOR, data: [], pointRadius: 0, borderWidth: 2, fill: false },
+                    { label: 'プット買い', borderColor: PUT_COLOR, data: [], pointRadius: 0, borderWidth: 2, fill: false },
+                    { label: 'コール売り', borderColor: CALL_COLOR, data: [], pointRadius: 0, borderWidth: 1, borderDash: [4, 4], fill: false },
+                    { label: 'プット売り', borderColor: PUT_COLOR, data: [], pointRadius: 0, borderWidth: 1, borderDash: [4, 4], fill: false },
+                    { label: '損益ゼロ', borderColor: ZERO_COLOR, data: [], pointRadius: 0, borderWidth: 1, borderDash: [2, 2], fill: false },
+                ]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false, scales: {
+                    x: { title: { display: true, text: '満期時 原資産価格' } },
+                    y: { title: { display: true, text: '損益' } },
+                }, plugins: { legend: { position: 'top' } }, animation: { duration: 0 }
+            },
+        });
+
+        function updatePayoffChart(p) {
+            const spots = generateSpotRange(p.K);
+            const callPrem = bsCall(p.S, p.K, p.T, p.r, p.sigma);
+            const putPrem = bsPut(p.S, p.K, p.T, p.r, p.sigma);
+            chartPayoff.data.labels = spots;
+            chartPayoff.data.datasets[0].data = spots.map(s => Math.max(s - p.K, 0) - callPrem);
+            chartPayoff.data.datasets[1].data = spots.map(s => Math.max(p.K - s, 0) - putPrem);
+            chartPayoff.data.datasets[2].data = spots.map(s => callPrem - Math.max(s - p.K, 0));
+            chartPayoff.data.datasets[3].data = spots.map(s => putPrem - Math.max(p.K - s, 0));
+            chartPayoff.data.datasets[4].data = spots.map(() => 0);
+            chartPayoff.update();
+        }
+
+        // --- グリークスグラフ ---
+        let activeGreek = 'delta';
+
+        const ctxGreeks = document.getElementById('chart-greeks').getContext('2d');
+        const chartGreeks = new Chart(ctxGreeks, {
+            type: 'line',
+            data: {
+                labels: [], datasets: [
+                    { label: 'コール', borderColor: CALL_COLOR, data: [], pointRadius: 0, borderWidth: 2, fill: false },
+                    { label: 'プット', borderColor: PUT_COLOR, data: [], pointRadius: 0, borderWidth: 2, fill: false },
+                ]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false, scales: {
+                    x: { title: { display: true, text: '原資産価格 S' } },
+                    y: { title: { display: true, text: '' } },
+                }, plugins: { legend: { position: 'top' } }, animation: { duration: 0 }
+            },
+        });
+
+        function greekCalcPair(name, s, K, T, r, sigma) {
+            switch (name) {
+                case 'delta': return [greekDelta(s, K, T, r, sigma, 'call'), greekDelta(s, K, T, r, sigma, 'put')];
+                case 'gamma': { const g = greekGamma(s, K, T, r, sigma); return [g, g]; }
+                case 'theta': return [greekTheta(s, K, T, r, sigma, 'call') / 365, greekTheta(s, K, T, r, sigma, 'put') / 365];
+                case 'vega': { const v = greekVega(s, K, T, r, sigma); return [v, v]; }
+                case 'rho': return [greekRho(s, K, T, r, sigma, 'call'), greekRho(s, K, T, r, sigma, 'put')];
+                default: return [0, 0];
+            }
+        }
+
+        const greekLabels = { delta: 'Delta', gamma: 'Gamma', theta: 'Theta (/日)', vega: 'Vega', rho: 'Rho' };
+        const greekSameForBoth = new Set(['gamma', 'vega']);
+
+        function updateGreeksChart(p) {
+            const spots = generateSpotRange(p.K);
+            chartGreeks.data.labels = spots;
+            const callData = [], putData = [];
+            spots.forEach(s => {
+                const [c, pt] = greekCalcPair(activeGreek, s, p.K, p.T, p.r, p.sigma);
+                callData.push(c);
+                putData.push(pt);
+            });
+            chartGreeks.data.datasets[0].data = callData;
+            chartGreeks.data.datasets[1].data = putData;
+            chartGreeks.data.datasets[0].label = greekSameForBoth.has(activeGreek) ? greekLabels[activeGreek] : 'コール';
+            chartGreeks.data.datasets[1].hidden = greekSameForBoth.has(activeGreek);
+            chartGreeks.data.datasets[1].label = greekSameForBoth.has(activeGreek) ? '' : 'プット';
+            chartGreeks.options.scales.y.title.text = greekLabels[activeGreek];
+            chartGreeks.update();
+        }
+
+        // タブ切り替え
+        document.getElementById('greek-tabs').addEventListener('click', e => {
+            if (!e.target.classList.contains('tab-btn')) return;
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            e.target.classList.add('active');
+            activeGreek = e.target.dataset.greek;
+            updateGreeksChart(getParams());
+        });
+
+        // =========================================================
+        // イベントリスナー
+        // =========================================================
+
+        function updateAll() {
+            const p = getParams();
+            updateLabels(p);
+            updateResults(p);
+            updatePriceChart(p);
+            updatePayoffChart(p);
+            updateGreeksChart(p);
+        }
+
+        Object.values(sliders).forEach(sl => sl.addEventListener('input', updateAll));
+
+        // 初期描画
+        document.addEventListener('DOMContentLoaded', () => {
+            renderMathInElement(document.body, {
+                delimiters: [
+                    { left: '$$', right: '$$', display: true },
+                    { left: '\\(', right: '\\)', display: false },
+                ],
+            });
+            updateAll();
+        });
+    </script>
+</body>
+
+</html>
