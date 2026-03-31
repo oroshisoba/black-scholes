@@ -10,6 +10,7 @@
 | `src/greeks.py` | Delta, Gamma, Theta, Vega, Rho |
 | `src/implied_volatility.py` | Newton-Raphson 法による IV 計算 |
 | `docs/index.html` | インタラクティブ可視化（ブラウザで開くだけで動作） |
+| [`docs/theory.md`](docs/theory.md) | ブラック・ショールズ式の理論解説（高校生向け） |
 
 ## セットアップ
 
